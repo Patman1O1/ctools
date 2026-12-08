@@ -5,19 +5,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mkproj"
 version = "0.1.0"
-description = "Generate C and C++ projects with CMake and Conan."
+description = "Tools for C and C++ projects."
 requires-python = ">=3.12"
 
 dependencies = [
     "jinja2",
-    "click",
+    "click"
 ]
 
 [project.scripts]
-mkproj = "mkproj.main:main"
+ctools = "ctools.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-mkproj = ["templates/**/*", "templates/**/.*"]
+ctools = ["templates/**/*", "templates/**/.*"]
