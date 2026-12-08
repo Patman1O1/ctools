@@ -9,12 +9,12 @@ import shutil
 from jinja2 import Environment, FileSystemLoader
 
 # Local Imports
-from mkproj.format import to_pascal_case, to_screaming_case, to_snake_case
-from mkproj.language import Language
+from ctools.utils.format import to_pascal_case, to_screaming_case, to_snake_case
+from ctools.models.language import Language
 
 
 # ── Constants ────────────────────────────────────────────────────────────────
-TEMPLATES_DIR: Final[Path] = Path(__file__).resolve().parent / "templates"
+TEMPLATES_DIR: Final[Path] = Path(__file__).resolve().parents[1] / "templates"
 COMMON_DIR: Final[Path] = TEMPLATES_DIR / "common"
 
 PROJECT_TYPES: Final[tuple[str, ...]] = (
@@ -134,13 +134,13 @@ class Project:
             "year": date.today().year,
         }
 
-        # Language specific sources, CMake and Conan files
-        self._render_tree(TEMPLATES_DIR / self.language.template_dir,
+        # Sources, CMake and Conan files
+        self._render_tree(TEMPLATES_DIR,
                           dest_dir,
                           context,
-                          SKIPPED_DIRS.get(self.type, set()))
+                          SKIPPED_DIRS.get(self.type, set()) | {COMMON_DIR.name})
 
-        # Files shared by every project (.clang-format, LICENSE, ...)
+        # Files shared by every project (.clang-format, .gitignore, LICENSE, ...)
         self._render_tree(COMMON_DIR, dest_dir, context)
 
         # Write the project description to the README.md file
