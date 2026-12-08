@@ -13,6 +13,12 @@ dependencies = [
     "click"
 ]
 
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
+    "pytest-cov",
+]
+
 [project.scripts]
 ctools = "ctools.main:main"
 
@@ -21,3 +27,11 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 ctools = ["templates/**/*", "templates/**/.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = ["-ra", "--strict-markers", "-m", "not build"]
+markers = [
+    "build: builds generated projects with CMake (slow; run with -m build)",
+]

@@ -36,3 +36,35 @@ Example:
 ```sh
 ctools create my-lib -l C++ -t shared -d "A shared library"
 ```
+
+## Running the tests
+
+Install ctools with its test dependencies, then run `pytest` from the
+repository root:
+
+```sh
+pip install -e ".[test]"
+pytest
+```
+
+The suite lives in `tests/`:
+
+| File | What it covers |
+| --- | --- |
+| `test_format.py` | The snake, screaming and Pascal case helpers. |
+| `test_language.py` | The `Language` model and the built-in C, C++ and CMake languages. |
+| `test_project.py` | `Project` validation, and the files rendered for every language and project type. |
+| `test_cli.py` | `ctools create`: options, prompts, errors and git setup. |
+| `test_build.py` | Configures and builds every generated project with CMake. |
+
+`test_build.py` is slow and needs CMake 4.3 or newer, Ninja, and a compiler
+that supports C23 and C++26 (GCC 14 or newer), so it is skipped unless you
+ask for it:
+
+```sh
+pip install "cmake>=4.3"
+CXX=g++-14 pytest -m build
+```
+
+Add `--cov=ctools --cov-report=term-missing` to see which lines are not
+tested. GitHub Actions runs both suites on every push and pull request.
