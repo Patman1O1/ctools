@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+
+# ── Imports ──────────────────────────────────────────────────────────────────
+# Builtin
+from pathlib import Path
+from typing import Final
+import subprocess
+import sys
+import venv
+
+
+# ── Constants ────────────────────────────────────────────────────────────────
+PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
+VENV_PATH: Final[Path] = PROJECT_ROOT / ".venv"
+
+if sys.platform == "win32":
+    ACTIVATE_SCRIPT: Final[Path] = VENV_PATH / "Scripts" / "activate.bat"
+else:
+    ACTIVATE_SCRIPT: Final[Path] = VENV_PATH / "bin" / "activate"
+
+ACTIVATE_SYMLINK: Final[Path] = PROJECT_ROOT / ACTIVATE_SCRIPT.name
+
+
+# ── Functions ────────────────────────────────────────────────────────────────
+def create_venv() -> bool:
+    """
+    Creates a virtual environment at the path "<project_root>/.venv" if it
+    does not already exist.
+
+    Returns:
+        'True' if the virtual environment exists or was successfully created
+        and 'False' otherwise.
+    """
+    # Nothing to do if the virtual environment already exists.
+    if VENV_PATH.is_dir():
+        print(f"'{VENV_PATH}' already exists, skipping creation.")
+        return True
+    if VENV_PATH.exists():
+        print(f"'{VENV_PATH}' exists but is not a directory.", file=sys.stderr)
+        return False
+
+    # Attempt to create the virtual environment.
+    try:
+        venv.create(VENV_PATH, with_pip=True)
+        print(f"Created virtual environment at '{VENV_PATH}'.")
+        return True
+    except ValueError as e:
+        print(f"Configuration error: {e}", file=sys.stderr)
+    except subprocess.CalledProcessError as e:
+        print(
+            f"Pip bootstrap failed with exit code {e.returncode}: {e}",
+            file=sys.stderr
+        )
+    except OSError as e:
+        print(f"Filesystem or OS error during venv creation: {e}",
+              file=sys.stderr)
+
+    return False
+
+
+def create_activate_symlink() -> bool:
+    """
+    Creates a symbolic link "<project_root>/activate" pointing to
+    "<project_root>/.venv/bin/activate" on POSIX systems, or
+    "<project_root>\\activate.bat" pointing to
+    "<project_root>\\.venv\\Scripts\\activate.bat" on Windows, if it does not
+    already exist.
+
+    Returns:
+        'True' if the symlink exists or was successfully created and 'False'
+        otherwise.
+    """
+    # Make sure there is something to link to.
+    if not ACTIVATE_SCRIPT.is_file():
+        print(f"Activate script '{ACTIVATE_SCRIPT}' not found.",
+              file=sys.stderr)
+        return False
+
+    # Nothing to do if the symlink already exists and points to the script.
+    if ACTIVATE_SYMLINK.is_symlink():
+        if ACTIVATE_SYMLINK.resolve() == ACTIVATE_SCRIPT.resolve():
+            print(f"'{ACTIVATE_SYMLINK}' already exists, skipping creation.")
+            return True
+        print(
+            f"'{ACTIVATE_SYMLINK}' is a symlink to a different target.",
+            file=sys.stderr
+        )
+        return False
+    if ACTIVATE_SYMLINK.exists():
+        print(f"'{ACTIVATE_SYMLINK}' exists and is not a symlink.",
+              file=sys.stderr)
+        return False
+
+    # Attempt to create the symlink. A relative target keeps the link valid
+    # if the project directory is moved.
+    try:
+        ACTIVATE_SYMLINK.symlink_to(
+            ACTIVATE_SCRIPT.relative_to(PROJECT_ROOT)
+        )
+        print(f"Created symlink '{ACTIVATE_SYMLINK}' -> '{ACTIVATE_SCRIPT}'.")
+        return True
+    except PermissionError as e:
+        print(f"PermissionError: {e}", file=sys.stderr)
+        if sys.platform == "win32":
+            print(
+                "On Windows, creating symlinks requires Developer Mode or "
+                "an elevated prompt.",
+                file=sys.stderr
+            )
+    except OSError as e:
+        print(f"Failed to create symlink: {e}", file=sys.stderr)
+
+    return False
+
+
+# ── Main ─────────────────────────────────────────────────────────────────────
+if __name__ == "__main__":
+    if not create_venv() or not create_activate_symlink():
+        sys.exit(1)
+
