@@ -192,7 +192,7 @@ def test_run_only_app_passes_args_and_exit_code(runner, project, capfd):
 def test_run_named_target(runner, project, capfd):
     result = invoke(runner, "run", "app", "--", "-c", "print('hi')")
     assert result.exit_code == 0
-    assert capfd.readouterr().out == "hi\n"
+    assert capfd.readouterr().out.splitlines() == ["hi"]
 
 
 def test_run_unknown_target(runner, project):
@@ -238,7 +238,7 @@ def test_run_uses_conanrun(runner, project, capfd):
     result = invoke(runner, "run", "app", "-c",
                     "import os; print(os.environ['CTOOLS_FOO'])")
     assert result.exit_code == 0
-    assert capfd.readouterr().out == "bar\n"
+    assert capfd.readouterr().out.splitlines() == ["bar"]
 
 
 # ── ctools test ──────────────────────────────────────────────────────────────
@@ -263,7 +263,7 @@ def test_test_reports_failures(runner, project):
 def test_test_one_target(runner, project, capfd):
     result = invoke(runner, "test", "unit_test", "-c", "print('ran')")
     assert result.exit_code == 0
-    assert capfd.readouterr().out == "ran\n"
+    assert capfd.readouterr().out.splitlines() == ["ran"]
     assert "──" not in result.output
 
 
