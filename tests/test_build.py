@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 # Pip Imports
 import pytest
@@ -51,3 +52,22 @@ def test_generated_project_builds(render, tmp_path: Path, type, lang):
                 ["cmake", "--build", str(build)]):
         result = subprocess.run(cmd, capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("lang", [languages.C, languages.CPP], ids=str)
+def test_ctools_run_finds_built_executable(render, lang):
+    """`ctools run` reads the targets of a real build from the file API."""
+    src = render(type="Executable", language=lang)
+    build = src / "build" / "Release"
+    generator = ["-G", "Ninja"] if shutil.which("ninja") else []
+
+    for cmd in (["cmake", "-S", str(src), "-B", str(build), *generator,
+                 "-DCMAKE_BUILD_TYPE=Release"],
+                ["cmake", "--build", str(build)]):
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    result = subprocess.run([sys.executable, "-m", "ctools.main", "run",
+                             "-p", str(src)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "Hello world!\n"

@@ -37,6 +37,41 @@ Example:
 ctools create my-lib -l C++ -t shared -d "A shared library"
 ```
 
+## `ctools run` and `ctools test`
+
+Run the executables that `conan build .` built in a project made by
+`ctools create`. `ctools run` runs a normal executable target, and
+`ctools test` runs the Google Test targets.
+
+```sh
+ctools run [OPTIONS] [TARGET] [ARGS]...
+ctools test [OPTIONS] [TARGET] [ARGS]...
+```
+
+| Option | Description |
+| --- | --- |
+| `-p, --project-dir DIRECTORY` | The project's root directory. Defaults to `.`. |
+| `-b, --build-type TEXT` | Build type to use, such as `Release` or `Debug`. Defaults to the most recently configured one. |
+| `--list` | List the targets and their paths instead of running them. |
+
+`TARGET` can be left out of `ctools run` when the project has one executable.
+`ctools test` runs every test target when `TARGET` is left out, and exits
+with a non-zero status if any of them fails. `ARGS` are passed to each
+program, with an optional `--` in front of them:
+
+```sh
+conan build . -s build_type=Debug
+ctools run my-app -- --verbose
+ctools test --gtest_filter='Parser.*'
+```
+
+The targets come from the CMake file API reply that the generated
+`CMakeLists.txt` asks for with `cmake_file_api()`, in
+`build/<build type>/.cmake/api/v1/reply/` (or `build/` for multi-config
+generators). An executable that links `gtest` or `gmock` is a test target.
+Programs run in the environment from Conan's `generators/conanrun.sh` (or
+`conanrun.bat`), so shared libraries from Conan packages are found.
+
 ## Running the tests
 
 Install ctools with its test dependencies, then run `pytest` from the
@@ -55,7 +90,8 @@ The suite lives in `tests/`:
 | `test_language.py` | The `Language` model and the built-in C, C++ and CMake languages. |
 | `test_project.py` | `Project` validation, and the files rendered for every language and project type. |
 | `test_cli.py` | `ctools create`: options, prompts, errors and git setup. |
-| `test_build.py` | Configures and builds every generated project with CMake. |
+| `test_run.py` | `ctools run`, `ctools test` and the CMake file API reader, using hand-written replies. |
+| `test_build.py` | Configures and builds every generated project with CMake, and runs a built executable with `ctools run`. |
 
 `test_build.py` is slow and needs CMake 4.3 or newer, Ninja, and a compiler
 that supports C23 and C++26 (GCC 14 or newer), so it is skipped unless you
