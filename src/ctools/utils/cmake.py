@@ -1,0 +1,168 @@
+# ── Imports ──────────────────────────────────────────────────────────────────
+# Builtin Imports
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+import json
+import os
+import subprocess
+import sys
+
+
+# ── Constants ────────────────────────────────────────────────────────────────
+# Build types in the order they are tried when none is given.
+BUILD_TYPES: Final[tuple[str, ...]] = (
+    "Release",
+    "Debug",
+    "RelWithDebInfo",
+    "MinSizeRel",
+)
+
+# Where the CMake file API writes its replies, relative to a build directory.
+REPLY_DIR: Final[Path] = Path(".cmake") / "api" / "v1" / "reply"
+
+# Libraries that mark an executable as a Google Test target.
+TEST_LIBRARIES: Final[tuple[str, ...]] = ("gtest", "gmock")
+
+
+# ── Errors ───────────────────────────────────────────────────────────────────
+class BuildError(Exception):
+    """Raised when a build directory or its targets cannot be used."""
+
+
+# ── `Target` Definition ──────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class Target:
+    """An executable target that CMake generated."""
+    name: str
+    path: Path
+    is_test: bool
+
+    @property
+    def is_built(self) -> bool:
+        return self.path.is_file()
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise BuildError(f"Could not read '{path}': {e}") from e
+
+
+def _latest_index(build_dir: Path) -> Path | None:
+    """The newest file API index in 'build_dir', if CMake wrote one."""
+    # Index names embed a timestamp, so the last one sorted is the newest.
+    indexes = sorted((build_dir / REPLY_DIR).glob("index-*.json"))
+    return indexes[-1] if indexes else None
+
+
+def _links_test_library(target: dict[str, Any]) -> bool:
+    """Whether a target links Google Test or Google Mock."""
+    fragments = [f.get("fragment", "")
+                 for f in target.get("link", {}).get("commandFragments", [])]
+    dependencies = [d.get("id", "") for d in target.get("dependencies", [])]
+    return any(lib in text.lower()
+               for text in (*fragments, *dependencies)
+               for lib in TEST_LIBRARIES)
+
+
+# ── Functions ────────────────────────────────────────────────────────────────
+def find_build_dir(project_dir: Path,
+                   build_type: str | None = None) -> Path:
+    """
+    Finds the build directory that Conan's cmake_layout made in
+    'project_dir': build/<build_type> for single-config generators, or build/
+    for multi-config ones. Without a build type, the most recently configured
+    one is used.
+    """
+    build_root: Path = project_dir / "build"
+    types = (build_type,) if build_type else BUILD_TYPES
+    candidates = [build_root / t for t in types] + [build_root]
+    configured = [d for d in candidates if _latest_index(d) is not None]
+
+    if not configured:
+        which = f"{build_type} build" if build_type else "CMake build"
+        raise BuildError(f"No {which} found in '{build_root}'. "
+                         "Run 'conan build .' first.")
+    return max(configured, key=lambda d: _latest_index(d).stat().st_mtime)
+
+
+def load_targets(build_dir: Path,
+                 build_type: str | None = None) -> list[Target]:
+    """
+    Reads the executable targets in 'build_dir' from the CMake file API
+    codemodel. 'build_type' picks the configuration of a multi-config build.
+    """
+    index_path = _latest_index(build_dir)
+    if index_path is None:
+        raise BuildError(f"'{build_dir}' has no CMake file API reply. "
+                         "Run 'conan build .' first.")
+    reply_dir: Path = index_path.parent
+    index = _read_json(index_path)
+
+    codemodel_file = next((o["jsonFile"] for o in index.get("objects", [])
+                           if o.get("kind") == "codemodel"
+                           and o.get("version", {}).get("major") == 2), None)
+    if codemodel_file is None:
+        raise BuildError(f"'{build_dir}' has no CMake codemodel. Make sure "
+                         "CMakeLists.txt calls cmake_file_api(QUERY ... "
+                         "CODEMODEL 2.3) and run 'conan build .' again.")
+    codemodel = _read_json(reply_dir / codemodel_file)
+
+    configurations = codemodel.get("configurations", [])
+    if not configurations:
+        return []
+    configuration = next((c for c in configurations
+                          if build_type and c.get("name") == build_type),
+                         configurations[0])
+
+    top_build = Path(codemodel.get("paths", {}).get("build", build_dir))
+    targets: list[Target] = []
+    for entry in configuration.get("targets", []):
+        target = _read_json(reply_dir / entry["jsonFile"])
+        artifacts = target.get("artifacts", [])
+        if target.get("type") != "EXECUTABLE" or not artifacts:
+            continue
+        path = Path(artifacts[0]["path"])
+        targets.append(Target(name=target["name"],
+                              path=path if path.is_absolute()
+                              else top_build / path,
+                              is_test=_links_test_library(target)))
+    return sorted(targets, key=lambda t: t.name)
+
+
+def run_environment(build_dir: Path) -> dict[str, str]:
+    """
+    The environment to run built programs in. When Conan generated a run
+    script (conanrun.sh or conanrun.bat), it is loaded so that shared
+    libraries from Conan packages can be found.
+    """
+    env = dict(os.environ)
+    generators: Path = build_dir / "generators"
+
+    # Print the environment as JSON from a shell that sourced the script.
+    dump = (f'"{sys.executable}" -c '
+            '"import json, os; print(json.dumps(dict(os.environ)))"')
+    if sys.platform == "win32":
+        script = generators / "conanrun.bat"
+        args: list[str] | str = f'call "{script}" >nul && {dump}'
+        shell = True
+    else:
+        script = generators / "conanrun.sh"
+        args = ["sh", "-c", f'. "$1" >/dev/null && {dump}', "sh", str(script)]
+        shell = False
+
+    if not script.is_file():
+        return env
+
+    result = subprocess.run(args, shell=shell, capture_output=True,
+                            text=True, check=False)
+    try:
+        if result.returncode != 0:
+            raise ValueError((result.stderr or result.stdout).strip())
+        env.update(json.loads(result.stdout.strip().splitlines()[-1]))
+    except (ValueError, IndexError) as e:
+        raise BuildError(f"Could not load '{script}': {e}") from e
+    return env
