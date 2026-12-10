@@ -1,0 +1,21 @@
+{% if project.type != "Executable" %}
+{% if language.name == "C" %}
+#include <stdio.h>
+
+#include <{{ project.namespace }}/{{ project.name }}.h>
+
+int main(void) {
+    printf("{{ project.name }} test_package\n");
+    return 0;
+}
+{% else %}
+#include <iostream>
+
+#include <{{ project.namespace }}/{{ project.name }}.hpp>
+
+int main() {
+    std::cout << "{{ project.name }} test_package\n";
+    return 0;
+}
+{% endif %}
+{% endif %}

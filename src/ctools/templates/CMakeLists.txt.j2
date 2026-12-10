@@ -35,15 +35,17 @@ if(PROJECT_IS_TOP_LEVEL)
     set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-    # Ensure the current source directory contains the .clang directory
-    file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.clang)
-
-    # Create a symlink to compile_commands.json file
-    execute_process(
-        COMMAND ${CMAKE_COMMAND} -E create_symlink
-            ${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json
-            ${CMAKE_CURRENT_SOURCE_DIR}/.clang/compile_commands.json
-    )
+    # Link compile_commands.json into .clang/ for clangd. Packaging recipes
+    # (e.g. Conan Center) turn this off so the build never writes to sources.
+    option({{ project.name|to_screaming_case }}_CLANGD_SYMLINK "Symlink compile_commands.json into .clang/" ON)
+    if({{ project.name|to_screaming_case }}_CLANGD_SYMLINK)
+        file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.clang)
+        execute_process(
+            COMMAND ${CMAKE_COMMAND} -E create_symlink
+                ${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json
+                ${CMAKE_CURRENT_SOURCE_DIR}/.clang/compile_commands.json
+        )
+    endif()
 
     # Project Settings
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)

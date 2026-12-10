@@ -1,0 +1,150 @@
+{% set is_lib = project.type == "Static Library" or project.type == "Shared Library" %}
+{% set is_c = language.name == "C" %}
+from conan import ConanFile
+{% if not is_c %}
+from conan.tools.build import check_min_cppstd
+{% endif %}
+{% if project.type == "Interface Library" %}
+from conan.tools.files import apply_conandata_patches, copy, export_conandata_patches, get
+from conan.tools.layout import basic_layout
+{% else %}
+from conan.tools.cmake import CMake, CMakeToolchain, cmake_layout
+from conan.tools.files import apply_conandata_patches, copy, export_conandata_patches, get, rm, rmdir
+{% endif %}
+import os
+
+
+required_conan_version = ">=2.1"
+
+
+class {{ project.package_name }}Conan(ConanFile):
+    name = "{{ project.name }}"
+    description = "{{ project.description }}"
+    license = "MIT"
+    url = "https://github.com/conan-io/conan-center-index"
+    homepage = "https://github.com/OWNER/{{ project.name }}"
+    # TODO: use the topics listed on the upstream repository
+    topics = ({% if project.type == "Interface Library" %}"header-only",{% endif %})
+{% if is_lib %}
+    package_type = "library"
+{% elif project.type == "Interface Library" %}
+    package_type = "header-library"
+{% else %}
+    package_type = "application"
+{% endif %}
+    settings = "os", "arch", "compiler", "build_type"
+{% if is_lib %}
+    options = {
+        "shared": [True, False],
+        "fPIC": [True, False],
+    }
+    default_options = {
+        "shared": {{ "True" if project.type == "Shared Library" else "False" }},
+        "fPIC": True,
+    }
+{% if not is_c %}
+    implements = ["auto_shared_fpic"]
+{% endif %}
+{% elif project.type == "Interface Library" %}
+    no_copy_source = True
+{% endif %}
+
+    def export_sources(self):
+        export_conandata_patches(self)
+{% if is_lib and is_c %}
+
+    def config_options(self):
+        if self.settings.os == "Windows":
+            del self.options.fPIC
+
+    def configure(self):
+        if self.options.shared:
+            self.options.rm_safe("fPIC")
+        self.settings.rm_safe("compiler.cppstd")
+        self.settings.rm_safe("compiler.libcxx")
+{% elif is_c %}
+
+    def configure(self):
+        self.settings.rm_safe("compiler.cppstd")
+        self.settings.rm_safe("compiler.libcxx")
+{% endif %}
+
+    def layout(self):
+{% if project.type == "Interface Library" %}
+        basic_layout(self, src_folder="src")
+{% else %}
+        cmake_layout(self, src_folder="src")
+{% endif %}
+{% if project.type == "Interface Library" %}
+
+    def package_id(self):
+        self.info.clear()
+{% elif project.type == "Executable" %}
+
+    def package_id(self):
+        del self.info.settings.compiler
+{% endif %}
+{% if not is_c %}
+
+    def validate(self):
+        check_min_cppstd(self, {{ language.std }})
+{% endif %}
+{% if project.type != "Interface Library" %}
+
+    def build_requirements(self):
+        self.tool_requires("cmake/[>={{ cmake_version }} <5]")
+{% endif %}
+
+    def source(self):
+        get(self, **self.conan_data["sources"][self.version], strip_root=True)
+        apply_conandata_patches(self)
+{% if project.type == "Interface Library" %}
+
+    def build(self):
+        pass
+
+    def package(self):
+        copy(self, "LICENSE", self.source_folder, os.path.join(self.package_folder, "licenses"))
+        copy(self, "*{{ language.hdr_ext }}", os.path.join(self.source_folder, "include"), os.path.join(self.package_folder, "include"))
+
+    def package_info(self):
+        self.cpp_info.set_property("cmake_file_name", "{{ project.name }}")
+        self.cpp_info.set_property("cmake_target_name", "{{ project.namespace }}::{{ project.name }}")
+        self.cpp_info.bindirs = []
+        self.cpp_info.libdirs = []
+{% else %}
+
+    def generate(self):
+        tc = CMakeToolchain(self)
+        tc.cache_variables["BUILD_TESTS"] = False
+        tc.cache_variables["{{ project.name|to_screaming_case }}_CLANGD_SYMLINK"] = False
+        tc.generate()
+
+    def build(self):
+        cmake = CMake(self)
+        cmake.configure()
+        cmake.build()
+
+    def package(self):
+        copy(self, "LICENSE", self.source_folder, os.path.join(self.package_folder, "licenses"))
+        cmake = CMake(self)
+        cmake.install()
+        rmdir(self, os.path.join(self.package_folder, "lib", "cmake"))
+        rmdir(self, os.path.join(self.package_folder, "lib", "pkgconfig"))
+        rmdir(self, os.path.join(self.package_folder, "share"))
+        rm(self, "*.pdb", self.package_folder, recursive=True)
+
+    def package_info(self):
+{% if is_lib %}
+        self.cpp_info.set_property("cmake_file_name", "{{ project.name }}")
+        self.cpp_info.set_property("cmake_target_name", "{{ project.namespace }}::{{ project.name }}")
+        self.cpp_info.libs = ["{{ project.name }}"]
+        if not self.options.shared:
+            self.cpp_info.defines = ["{{ project.name|to_screaming_case }}_STATIC_DEFINE"]
+{% else %}
+        self.cpp_info.frameworkdirs = []
+        self.cpp_info.includedirs = []
+        self.cpp_info.libdirs = []
+        self.cpp_info.resdirs = []
+{% endif %}
+{% endif %}

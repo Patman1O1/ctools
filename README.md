@@ -37,6 +37,15 @@ Example:
 ctools create my-lib -l C++ -t shared -d "A shared library"
 ```
 
+Every project also gets a `conan-center/` folder holding a recipe in the
+layout [conan-center-index](https://github.com/conan-io/conan-center-index)
+expects (`recipes/NAME/config.yml`, `all/conanfile.py`, `all/conandata.yml`
+and `all/test_package/`). It downloads a released source archive instead of
+packaging the working tree, uses the standard `shared`/`fPIC` options and never
+builds tests. `conan-center/README.md` lists what to fill in (release URL,
+sha256, homepage, topics) before copying the recipe into a fork of
+conan-center-index.
+
 ## `ctools run` and `ctools test`
 
 Run the executables that `conan build .` built in a project made by

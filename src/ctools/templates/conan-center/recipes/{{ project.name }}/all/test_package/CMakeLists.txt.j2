@@ -1,0 +1,10 @@
+{% if project.type != "Executable" %}
+cmake_minimum_required(VERSION 3.15)
+project(test_package LANGUAGES {{ "C" if language.name == "C" else "CXX" }})
+
+find_package({{ project.name }} REQUIRED CONFIG)
+
+add_executable(${PROJECT_NAME} test_package{{ language.src_ext }})
+target_link_libraries(${PROJECT_NAME} PRIVATE {{ project.namespace }}::{{ project.name }})
+target_compile_features(${PROJECT_NAME} PRIVATE {{ "c" if language.name == "C" else "cxx" }}_std_{{ language.std }})
+{% endif %}
