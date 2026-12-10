@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Final
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -166,3 +167,47 @@ def run_environment(build_dir: Path) -> dict[str, str]:
     except (ValueError, IndexError) as e:
         raise BuildError(f"Could not load '{script}': {e}") from e
     return env
+
+
+def read_cache(build_dir: Path) -> dict[str, str]:
+    """The entries of 'build_dir'/CMakeCache.txt, without their types."""
+    cache: Path = build_dir / "CMakeCache.txt"
+    try:
+        lines = cache.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    entries: dict[str, str] = {}
+    for line in lines:
+        if not line or line.startswith(("#", "//")) or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        entries[key.split(":", 1)[0]] = value
+    return entries
+
+
+def ctest_command(build_dir: Path) -> str:
+    """
+    The ctest that belongs to the CMake that configured 'build_dir', so a
+    CMake from Conan's tool_requires is used even when it is not on PATH.
+    Falls back to the ctest on PATH.
+    """
+    ctest = read_cache(build_dir).get("CMAKE_CTEST_COMMAND", "")
+    if ctest and Path(ctest).is_file():
+        return ctest
+    found = shutil.which("ctest")
+    if found is None:
+        raise BuildError("Could not find ctest. Install CMake or add it to "
+                         "PATH.")
+    return found
+
+
+def ctest_configuration(build_dir: Path,
+                        build_type: str | None = None) -> str | None:
+    """
+    The configuration to pass to ctest's -C. Only multi-config builds need
+    one: 'build_type' when given, otherwise the first configured type.
+    """
+    types = read_cache(build_dir).get("CMAKE_CONFIGURATION_TYPES", "")
+    if not types:
+        return None
+    return build_type or types.split(";")[0]

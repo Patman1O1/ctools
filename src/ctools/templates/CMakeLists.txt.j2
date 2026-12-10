@@ -161,5 +161,8 @@ add_subdirectory(src)
 
 {% endif %}
 if(BUILD_TESTS)
+    # Register tests with CTest here, at the top level, so that running
+    # `ctest` in the build directory finds them.
+    enable_testing()
     add_subdirectory(tests)
 endif()

@@ -71,3 +71,33 @@ def test_ctools_run_finds_built_executable(render, lang):
                              "-p", str(src)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout == "Hello world!\n"
+
+
+@pytest.mark.parametrize("lang", [languages.C, languages.CPP], ids=str)
+@pytest.mark.parametrize("type", PROJECT_TYPES)
+def test_ctools_ctest_runs_generated_tests(render, type, lang):
+    """
+    With BUILD_TESTS on, `ctest` in the build directory finds the Google
+    Test cases. Needs Google Test installed where find_package can see it.
+    """
+    src = render(type=type, language=lang)
+    build = src / "build" / "Debug"
+    generator = ["-G", "Ninja"] if shutil.which("ninja") else []
+
+    configure = subprocess.run(
+        ["cmake", "-S", str(src), "-B", str(build), *generator,
+         "-DCMAKE_BUILD_TYPE=Debug", "-DBUILD_TESTS=ON"],
+        capture_output=True, text=True)
+    if "Could NOT find GTest" in configure.stderr:
+        pytest.skip("Google Test is not installed")
+    assert configure.returncode == 0, configure.stdout + configure.stderr
+    result = subprocess.run(["cmake", "--build", str(build)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    result = subprocess.run([sys.executable, "-m", "ctools.main", "ctest",
+                             "-p", str(src), "--", "--no-tests=error"],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "MyLib.Builds" in result.stdout
+    assert "100% tests passed out of 1" in result.stdout

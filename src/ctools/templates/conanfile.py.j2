@@ -57,6 +57,9 @@ class {{ project.package_name }}(ConanFile):
         cmake = CMake(self)
         cmake.configure()
         cmake.build()
+        if bool(self.options.build_tests):
+            # Runs CTest; skip with -c tools.build:skip_test=True
+            cmake.test(cli_args=["--output-on-failure"])
 
     def package(self) -> None: CMake(self).install()
 

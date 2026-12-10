@@ -132,6 +132,22 @@ class TestRenderContent:
         assert f'option(BUILD_SHARED_LIBS "Build the project as a shared ' \
                f'library" {shared})' in cmake
 
+    @pytest.mark.parametrize("type", PROJECT_TYPES)
+    def test_tests_are_registered_with_ctest(self, render, type):
+        dest = render(type=type)
+        cmake = (dest / "CMakeLists.txt").read_text()
+        # ctest only finds tests when enable_testing() is in the top level
+        assert "enable_testing()\n    add_subdirectory(tests)" in cmake
+        tests = (dest / "tests" / "CMakeLists.txt").read_text()
+        assert "enable_testing()" not in tests
+        assert "gtest_discover_tests(my_lib_test" in tests
+        source = (dest / "tests" / "my_lib_test.cpp").read_text()
+        assert "TEST(MyLib, Builds)" in source
+
+    def test_conan_build_runs_ctest(self, render):
+        conan = (render() / "conanfile.py").read_text()
+        assert "cmake.test(" in conan
+
     def test_common_files_are_copied_verbatim(self, render):
         dest = render()
         common = TEMPLATES_DIR / "common"
