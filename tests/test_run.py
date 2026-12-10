@@ -8,12 +8,14 @@ interpreter standing in for the built executables.
 from pathlib import Path
 import json
 import os
+import subprocess
 import sys
 
 # Pip Imports
 import pytest
 
 # Local Imports
+from ctools import cli as cli_module
 from ctools.cli import cli
 from ctools.utils import cmake
 from ctools.utils.cmake import BuildError
@@ -173,7 +175,7 @@ def test_run_environment_broken_script(tmp_path):
 # ── ctools run ───────────────────────────────────────────────────────────────
 def test_help_lists_run_and_test(runner):
     result = invoke(runner, "--help")
-    assert "run" in result.output and "test" in result.output
+    assert all(c in result.output for c in ("run", "test", "ctest"))
 
 
 def test_run_list(runner, project):
@@ -272,3 +274,89 @@ def test_test_no_tests(runner, tmp_path):
                 [{"name": "app", "path": PYTHON}])
     result = invoke(runner, "test", "-p", str(tmp_path))
     assert "The build has no test targets." in result.output
+
+
+# ── CTest helpers ────────────────────────────────────────────────────────────
+def write_cache(build_dir: Path, **entries: str) -> None:
+    build_dir.mkdir(parents=True, exist_ok=True)
+    lines = ["# This is the CMakeCache file.", "",
+             "//Path to ctest", *(f"{k}:INTERNAL={v}"
+                                  for k, v in entries.items())]
+    (build_dir / "CMakeCache.txt").write_text("\n".join(lines) + "\n")
+
+
+def test_read_cache(tmp_path):
+    write_cache(tmp_path, CMAKE_CTEST_COMMAND="/x/ctest", EMPTY="",
+                WITH_EQUALS="a=b")
+    assert cmake.read_cache(tmp_path) == {"CMAKE_CTEST_COMMAND": "/x/ctest",
+                                          "EMPTY": "", "WITH_EQUALS": "a=b"}
+
+
+def test_read_cache_missing(tmp_path):
+    assert cmake.read_cache(tmp_path) == {}
+
+
+def test_ctest_command_from_cache(tmp_path):
+    write_cache(tmp_path, CMAKE_CTEST_COMMAND=PYTHON)
+    assert cmake.ctest_command(tmp_path) == PYTHON
+
+
+def test_ctest_command_falls_back_to_path(tmp_path, monkeypatch):
+    write_cache(tmp_path, CMAKE_CTEST_COMMAND=str(tmp_path / "gone"))
+    monkeypatch.setattr(cmake.shutil, "which", lambda name: f"/bin/{name}")
+    assert cmake.ctest_command(tmp_path) == "/bin/ctest"
+
+
+def test_ctest_command_not_found(tmp_path, monkeypatch):
+    monkeypatch.setattr(cmake.shutil, "which", lambda name: None)
+    with pytest.raises(BuildError, match="Could not find ctest"):
+        cmake.ctest_command(tmp_path)
+
+
+def test_ctest_configuration(tmp_path):
+    assert cmake.ctest_configuration(tmp_path) is None
+    assert cmake.ctest_configuration(tmp_path, "Debug") is None
+    write_cache(tmp_path, CMAKE_CONFIGURATION_TYPES="Release;Debug")
+    assert cmake.ctest_configuration(tmp_path) == "Release"
+    assert cmake.ctest_configuration(tmp_path, "Debug") == "Debug"
+
+
+# ── ctools ctest ─────────────────────────────────────────────────────────────
+@pytest.fixture
+def ctest_calls(monkeypatch) -> list[list[str]]:
+    """Records the commands `ctools ctest` runs instead of running them."""
+    calls: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 3)
+
+    monkeypatch.setattr(cli_module.subprocess, "run", fake_run)
+    return calls
+
+
+def test_ctest_runs_in_build_dir(runner, project, ctest_calls):
+    build = project / "build" / "Release"
+    write_cache(build, CMAKE_CTEST_COMMAND=PYTHON)
+    result = invoke(runner, "ctest", "--", "-R", "Parser")
+    assert result.exit_code == 3
+    assert ctest_calls == [[PYTHON, "--test-dir", str(build),
+                            "--output-on-failure", "-R", "Parser"]]
+
+
+def test_ctest_multi_config(runner, tmp_path, ctest_calls):
+    build = tmp_path / "build"
+    write_reply(build, [], configs=("Release", "Debug"))
+    write_cache(build, CMAKE_CTEST_COMMAND=PYTHON,
+                CMAKE_CONFIGURATION_TYPES="Release;Debug")
+    invoke(runner, "ctest", "-p", str(tmp_path), "-b", "Debug", "-j", "4")
+    assert ctest_calls == [[PYTHON, "--test-dir", str(build),
+                            "--output-on-failure", "-C", "Debug",
+                            "-j", "4"]]
+
+
+def test_ctest_no_build(runner, tmp_path, ctest_calls):
+    result = invoke(runner, "ctest", "-p", str(tmp_path))
+    assert result.exit_code == 1
+    assert "Run 'conan build .' first." in result.output
+    assert ctest_calls == []

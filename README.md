@@ -81,6 +81,40 @@ generators). An executable that links `gtest` or `gmock` is a test target.
 Programs run in the environment from Conan's `generators/conanrun.sh` (or
 `conanrun.bat`), so shared libraries from Conan packages are found.
 
+## `ctools ctest`
+
+Runs the tests that a project made by `ctools create` registers with CTest,
+in the build that `conan build .` made. Every Google Test case is its own
+CTest test, so CTest's filtering, parallel runs and reports all work.
+
+```sh
+ctools ctest [OPTIONS] [ARGS]...
+```
+
+| Option | Description |
+| --- | --- |
+| `-p, --project-dir DIRECTORY` | The project's root directory. Defaults to `.`. |
+| `-b, --build-type TEXT` | Build type to use, such as `Release` or `Debug`. Defaults to the most recently configured one. |
+
+`ARGS` are passed to `ctest`, with an optional `--` in front of them. Failed
+tests always print their output, and the command exits with ctest's status:
+
+```sh
+conan build . -s build_type=Debug
+ctools ctest -- -R 'Parser\.' -j 8
+```
+
+It uses the `ctest` that belongs to the CMake that configured the build (so
+the CMake from Conan's `tool_requires` works even when it is not on `PATH`),
+passes `-C` for multi-config generators, and runs in Conan's `conanrun`
+environment like `ctools run`.
+
+Generated projects call `enable_testing()` in the top-level `CMakeLists.txt`
+when `BUILD_TESTS` is on, so plain `ctest --test-dir build/Debug` works as
+well. `conan build .` runs the tests with CTest after building whenever the
+`build_tests` option is on (it is for `Debug` builds); pass
+`-c tools.build:skip_test=True` to skip them.
+
 ## Running the tests
 
 Install ctools with its test dependencies, then run `pytest` from the
@@ -99,13 +133,15 @@ The suite lives in `tests/`:
 | `test_language.py` | The `Language` model and the built-in C, C++ and CMake languages. |
 | `test_project.py` | `Project` validation, and the files rendered for every language and project type. |
 | `test_cli.py` | `ctools create`: options, prompts, errors and git setup. |
-| `test_run.py` | `ctools run`, `ctools test` and the CMake file API reader, using hand-written replies. |
-| `test_build.py` | Configures and builds every generated project with CMake, and runs a built executable with `ctools run`. |
+| `test_run.py` | `ctools run`, `ctools test`, `ctools ctest` and the CMake file API reader, using hand-written replies. |
+| `test_build.py` | Configures and builds every generated project with CMake, runs a built executable with `ctools run`, and runs the generated Google Test cases with `ctools ctest`. |
 | `test_conan_center.py` | Mocks a Conan Center submission: `conan create` on the generated recipe from a throwaway conan-center-index checkout, installing it from that checkout as a remote, and uploading to a local `conan_server`. |
 
 `test_build.py` is slow and needs CMake 4.3 or newer, Ninja, and a compiler
 that supports C23 and C++26 (GCC 14 or newer), so it is skipped unless you
-ask for it:
+ask for it. The `ctools ctest` tests also need Google Test and Google Mock
+where CMake's `find_package(GTest)` finds them (`libgtest-dev` and
+`libgmock-dev` on Ubuntu), and skip themselves otherwise:
 
 ```sh
 pip install "cmake>=4.3"

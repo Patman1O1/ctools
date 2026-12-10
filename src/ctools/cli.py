@@ -102,8 +102,13 @@ def list_targets(targets: list[Target]) -> None:
         click.echo(f"{target.name}\t{target.path}")
 
 
-def build_options(command):
-    """Options shared by the commands that use a project's build."""
+def build_options(command=None, *, with_list: bool = True):
+    """
+    Options shared by the commands that use a project's build. Use as
+    @build_options, or @build_options(with_list=False) to leave out --list.
+    """
+    if command is None:
+        return lambda c: build_options(c, with_list=with_list)
     command = click.option(
         "-b", "--build-type", default=None,
         help="Build type to use, such as Release or Debug. Defaults to the "
@@ -112,9 +117,10 @@ def build_options(command):
         "-p", "--project-dir", default=Path("."), show_default=True,
         type=click.Path(file_okay=False, exists=True, path_type=Path),
         help="The project's root directory.")(command)
-    command = click.option(
-        "--list", "list_only", is_flag=True,
-        help="List the targets instead of running them.")(command)
+    if with_list:
+        command = click.option(
+            "--list", "list_only", is_flag=True,
+            help="List the targets instead of running them.")(command)
     return command
 
 
@@ -296,3 +302,34 @@ def test(target: str | None,
         raise click.ClickException(f"Failed: {', '.join(failed)}")
     if len(chosen) > 1:
         click.secho(f"All {len(chosen)} test targets passed.", fg="green")
+
+
+@cli.command("ctest", context_settings=RUN_SETTINGS)
+@build_options(with_list=False)
+@click.argument("args", nargs=-1, type=click.UNPROCESSED)
+def ctest(args: tuple[str, ...],
+          build_type: str | None,
+          project_dir: Path) -> None:
+    """
+    Run the tests registered with CTest in a build made by Conan.
+
+    ARGS are passed to ctest, for example '-R Parser' or '-j 8'. Failed
+    tests print their output. Exits with ctest's status.
+    """
+    if args[:1] == ("--",):
+        args = args[1:]
+    try:
+        build_dir: Path = cmake.find_build_dir(project_dir.resolve(),
+                                               build_type)
+        command: list[str] = [cmake.ctest_command(build_dir),
+                              "--test-dir", str(build_dir),
+                              "--output-on-failure"]
+        config = cmake.ctest_configuration(build_dir, build_type)
+        if config:
+            command += ["-C", config]
+        env = cmake.run_environment(build_dir)
+    except BuildError as e:
+        raise click.ClickException(str(e)) from e
+
+    result = subprocess.run([*command, *args], env=env, check=False)
+    raise SystemExit(result.returncode)

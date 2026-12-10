@@ -8,7 +8,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 {% endif %}
 # ── Google Test ──────────────────────────────────────────────────────────────
 include(GoogleTest)
-enable_testing()
 
 # ───────────────────────────────────────────────────────────────────────────── 
 # Target: {{ project.name }}_test
@@ -49,5 +48,8 @@ target_link_libraries({{ project.name }}_test
         GTest::gmock_main
 )
 
-# Test discovery
-gtest_discover_tests({{ project.name }}_test)
+# Register every Google Test case with CTest. Discovery runs when the tests
+# run, in the same environment, so shared libraries from Conan are found.
+gtest_discover_tests({{ project.name }}_test
+    DISCOVERY_MODE PRE_TEST
+)
