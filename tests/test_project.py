@@ -21,14 +21,23 @@ TEST_PACKAGE_FILES = {"test_package/CMakeLists.txt",
                       "test_package/src/CMakeLists.txt"}
 
 
+CCI = "conan-center/recipes/my_lib"
+CCI_FILES = {"conan-center/README.md", f"{CCI}/config.yml",
+             f"{CCI}/all/conandata.yml", f"{CCI}/all/conanfile.py",
+             f"{CCI}/all/test_package/conanfile.py"}
+
+
 def expected_files(type: str, lang) -> set[str]:
     hdr, src = lang.hdr_ext, lang.src_ext
-    files = set(COMMON_FILES)
+    files = COMMON_FILES | CCI_FILES
     if type != "Interface Library":
         files |= {"src/CMakeLists.txt", f"src/my_lib{src}"}
     if type != "Executable":
         files |= {f"include/my_lib/my_lib{hdr}", f"include/my_lib/export{hdr}",
-                  f"test_package/src/main{src}"} | TEST_PACKAGE_FILES
+                  f"test_package/src/main{src}",
+                  f"{CCI}/all/test_package/CMakeLists.txt",
+                  f"{CCI}/all/test_package/test_package{src}"} \
+            | TEST_PACKAGE_FILES
     return files
 
 
@@ -129,6 +138,64 @@ class TestRenderContent:
         for name in (".clang-format", ".clang-tidy", ".clangd", ".gitignore",
                      "LICENSE"):
             assert (dest / name).read_bytes() == (common / name).read_bytes()
+
+
+class TestConanCenterRecipe:
+    """The recipe follows conan-center-index's layout and recipe rules."""
+
+    @staticmethod
+    def recipe(dest: Path) -> str:
+        return (dest / CCI / "all" / "conanfile.py").read_text()
+
+    @pytest.mark.parametrize("lang", [languages.C, languages.CPP], ids=str)
+    @pytest.mark.parametrize("type", PROJECT_TYPES)
+    def test_recipe_rules(self, render, type, lang):
+        recipe = self.recipe(render(type=type, language=lang))
+        assert "\n    version =" not in recipe
+        for forbidden in ("author =", "exports_sources",
+                          "build_tests", "gtest"):
+            assert forbidden not in recipe
+        for required in ('license = "MIT"', "homepage =", "topics =",
+                         "package_type =", 'required_conan_version = ">=',
+                         'url = "https://github.com/conan-io/conan-center-index"',
+                         'get(self, **self.conan_data["sources"][self.version]',
+                         '"licenses"'):
+            assert required in recipe
+        assert ("check_min_cppstd" in recipe) == (lang == languages.CPP)
+
+    @pytest.mark.parametrize(("type", "package_type"), [
+        ("Static Library", "library"), ("Shared Library", "library"),
+        ("Interface Library", "header-library"), ("Executable", "application"),
+    ])
+    def test_package_type(self, render, type, package_type):
+        recipe = self.recipe(render(type=type))
+        assert f'package_type = "{package_type}"' in recipe
+
+    @pytest.mark.parametrize(("type", "shared"), [
+        ("Static Library", "False"), ("Shared Library", "True"),
+    ])
+    def test_shared_fpic_options(self, render, type, shared):
+        recipe = self.recipe(render(type=type))
+        assert f'"shared": {shared},' in recipe
+        assert '"fPIC": True,' in recipe
+
+    def test_version_lives_in_yaml(self, render):
+        dest = render(version="1.2.3")
+        assert '"1.2.3":\n    folder: all' in \
+            (dest / CCI / "config.yml").read_text()
+        assert 'archive/refs/tags/v1.2.3.tar.gz' in \
+            (dest / CCI / "all" / "conandata.yml").read_text()
+
+    def test_test_package_links_namespaced_target(self, render):
+        dest = render(namespace="acme")
+        cmake = (dest / CCI / "all" / "test_package" / "CMakeLists.txt")
+        assert "PRIVATE acme::my_lib)" in cmake.read_text()
+
+    def test_clangd_symlink_is_optional(self, render):
+        dest = render()
+        assert "option(MY_LIB_CLANGD_SYMLINK" in \
+            (dest / "CMakeLists.txt").read_text()
+        assert '"MY_LIB_CLANGD_SYMLINK"] = False' in self.recipe(dest)
 
 
 class TestRenderDestination:

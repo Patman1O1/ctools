@@ -36,3 +36,26 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y g++-14 ninja-build
       - run: pip install -e ".[test]" "cmake>=4.3"
       - run: pytest -m build
+
+  conan-center:
+    name: Mock Conan Center submission
+    runs-on: ubuntu-24.04
+    env:
+      CC: gcc-14
+      CXX: g++-14
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update && sudo apt-get install -y g++-14
+      - run: pip install -e ".[test,conan]" "cmake>=4.3"
+      # conan_server ships its own copy of the conans package, so keep it in
+      # a separate venv and expose only its command
+      - run: |
+          python -m venv "$RUNNER_TEMP/conan-server"
+          "$RUNNER_TEMP/conan-server/bin/pip" install conan-server
+          mkdir -p "$RUNNER_TEMP/conan-server-bin"
+          ln -s "$RUNNER_TEMP/conan-server/bin/conan_server" "$RUNNER_TEMP/conan-server-bin/conan_server"
+          echo "$RUNNER_TEMP/conan-server-bin" >> "$GITHUB_PATH"
+      - run: pytest -m conan_center

@@ -37,6 +37,15 @@ Example:
 ctools create my-lib -l C++ -t shared -d "A shared library"
 ```
 
+Every project also gets a `conan-center/` folder holding a recipe in the
+layout [conan-center-index](https://github.com/conan-io/conan-center-index)
+expects (`recipes/NAME/config.yml`, `all/conanfile.py`, `all/conandata.yml`
+and `all/test_package/`). It downloads a released source archive instead of
+packaging the working tree, uses the standard `shared`/`fPIC` options and never
+builds tests. `conan-center/README.md` lists what to fill in (release URL,
+sha256, homepage, topics) before copying the recipe into a fork of
+conan-center-index.
+
 ## `ctools run` and `ctools test`
 
 Run the executables that `conan build .` built in a project made by
@@ -92,6 +101,7 @@ The suite lives in `tests/`:
 | `test_cli.py` | `ctools create`: options, prompts, errors and git setup. |
 | `test_run.py` | `ctools run`, `ctools test` and the CMake file API reader, using hand-written replies. |
 | `test_build.py` | Configures and builds every generated project with CMake, and runs a built executable with `ctools run`. |
+| `test_conan_center.py` | Mocks a Conan Center submission: `conan create` on the generated recipe from a throwaway conan-center-index checkout, installing it from that checkout as a remote, and uploading to a local `conan_server`. |
 
 `test_build.py` is slow and needs CMake 4.3 or newer, Ninja, and a compiler
 that supports C23 and C++26 (GCC 14 or newer), so it is skipped unless you
@@ -102,5 +112,16 @@ pip install "cmake>=4.3"
 CXX=g++-14 pytest -m build
 ```
 
+`test_conan_center.py` has the same needs plus Conan 2, and runs offline in a
+temporary `CONAN_HOME`. The upload test also needs the `conan_server` command
+on `PATH`. Install `conan-server` in its own virtual environment, because it
+ships its own copy of Conan's `conans` package:
+
+```sh
+pip install -e ".[test,conan]" "cmake>=4.3"
+python -m venv ~/.conan-server && ~/.conan-server/bin/pip install conan-server
+PATH="$PATH:$HOME/.conan-server/bin" CC=gcc-14 CXX=g++-14 pytest -m conan_center
+```
+
 Add `--cov=ctools --cov-report=term-missing` to see which lines are not
-tested. GitHub Actions runs both suites on every push and pull request.
+tested. GitHub Actions runs all three suites on every push and pull request.

@@ -1,0 +1,20 @@
+# Conan Center recipe for {{ project.name }}
+
+`recipes/{{ project.name }}/` is a recipe laid out the way
+[conan-center-index](https://github.com/conan-io/conan-center-index) expects.
+Copy it into `recipes/` of your fork of conan-center-index and open a pull
+request from there. This folder is not used when you build the project itself.
+
+Before submitting:
+
+1. Tag a release of {{ project.name }} {{ project.version }} and publish it.
+2. In `all/conandata.yml`, set `url` to the release's source archive and
+   `sha256` to its checksum.
+3. In `all/conanfile.py`, set `homepage` and `topics`, check `license`
+   matches your LICENSE file, and remove the TODO comments.
+4. Test it locally from the conan-center-index checkout:
+   `conan create recipes/{{ project.name }}/all --version {{ project.version }} --build=missing`
+
+Conan Center only accepts projects that are past early development and used
+beyond their author. See the
+[inclusion criteria](https://github.com/conan-io/conan-center-index/blob/master/docs/adding_packages/inclusion_criteria_for_new_recipes.md).

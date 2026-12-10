@@ -1,0 +1,6 @@
+sources:
+  "{{ project.version }}":
+    # TODO: point this at the released source archive of {{ project.version }}
+    # and replace the sha256 with that archive's checksum (`sha256sum <file>`).
+    url: "https://github.com/OWNER/{{ project.name }}/archive/refs/tags/v{{ project.version }}.tar.gz"
+    sha256: "________________________________________________________________"

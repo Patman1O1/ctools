@@ -24,9 +24,15 @@ PROJECT_TYPES: Final[tuple[str, ...]] = (
     "Interface Library",
 )
 
-# Top-level template directories that a project type does not use.
+# Template paths (top-level directories, or full paths relative to the
+# templates directory) that a project type does not use.
 SKIPPED_DIRS: Final[dict[str, set[str]]] = {
-    "Executable": {"include", "test_package"},
+    "Executable": {
+        "include",
+        "test_package",
+        "conan-center/recipes/{{ project.name }}/all/test_package/CMakeLists.txt.j2",
+        "conan-center/recipes/{{ project.name }}/all/test_package/test_package{{ language.src_ext }}.j2",
+    },
     "Interface Library": {"src"},
 }
 
@@ -99,7 +105,7 @@ class Project:
                 continue
 
             rel: Path = path.relative_to(template_dir)
-            if rel.parts[0] in skip:
+            if rel.parts[0] in skip or rel.as_posix() in skip:
                 continue
 
             # Interpolate {{ }} in every path segment, then drop the .j2 suffix

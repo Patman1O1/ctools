@@ -18,6 +18,9 @@ test = [
     "pytest>=8",
     "pytest-cov",
 ]
+conan = [
+    "conan>=2.1",
+]
 
 [project.scripts]
 ctools = "ctools.main:main"
@@ -31,7 +34,8 @@ ctools = ["templates/**/*", "templates/**/.*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
-addopts = ["-ra", "--strict-markers", "-m", "not build"]
+addopts = ["-ra", "--strict-markers", "-m", "not build and not conan_center"]
 markers = [
     "build: builds generated projects with CMake (slow; run with -m build)",
+    "conan_center: mocks a Conan Center submission with Conan (slow; run with -m conan_center)",
 ]
