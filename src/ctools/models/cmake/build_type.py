@@ -11,9 +11,6 @@ class BuildType(Enum):
     MIN_SIZE_REL = 3
 
     # ── Special Methods ──────────────────────────────────────────────────────
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, BuildType) and self.value == other.value
-
     def __str__(self) -> str:
         if self.value == 0:
             return "Release"

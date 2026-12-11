@@ -33,7 +33,7 @@ add_executable({{ project.namespace }}::{{ project.name }}_test
 target_sources({{ project.name }}_test
     PRIVATE
         {% if project.type == "Static Library" or project.type == "Shared Library" %}
-        ${CMAKE_SOURCE_DIR}/src/{{ project.name }}{{ language.src_ext }}
+        ${PROJECT_SOURCE_DIR}/src/{{ project.name }}{{ language.src_ext }}
         {% endif %}
         ${CMAKE_CURRENT_SOURCE_DIR}/{{ project.name }}_test.cpp
 )

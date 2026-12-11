@@ -146,7 +146,10 @@ class TestRenderContent:
 
     def test_conan_build_runs_ctest(self, render):
         conan = (render() / "conanfile.py").read_text()
-        assert "cmake.test(" in conan
+        # cmake.test() passes cli_args to 'cmake --build', which rejects
+        # ctest options such as --output-on-failure
+        assert 'cmake.ctest(cli_args=["--output-on-failure"])' in conan
+        assert "cmake.test(" not in conan
 
     def test_common_files_are_copied_verbatim(self, render):
         dest = render()
