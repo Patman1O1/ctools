@@ -15,7 +15,7 @@ from ctools.models.language import Language
 from ctools.models.project import Project
 from ctools.utils import cmake
 from ctools.utils.cmake import BuildError, Target
-
+from ctools.utils.git import init_git_repo, _git
 
 # ── Constants ────────────────────────────────────────────────────────────────
 LANGUAGES: dict[str, Language] = {
@@ -32,11 +32,6 @@ PROJECT_TYPES: dict[str, str] = {
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
-def _git(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True,
-                          text=True, check=False)
-
-
 def default_author() -> str:
     """Returns git's user.name, falling back to the login name."""
     if shutil.which("git"):
@@ -122,29 +117,6 @@ def build_options(command=None, *, with_list: bool = True):
             "--list", "list_only", is_flag=True,
             help="List the targets instead of running them.")(command)
     return command
-
-
-def init_git_repo(dest_dir: Path, project_name: str) -> None:
-    """
-    Initializes a git repository in 'dest_dir' and commits the generated
-    files, mirroring the commit the "Create Project" workflow makes.
-    Problems are reported as warnings since the project itself was created.
-    """
-    if shutil.which("git") is None:
-        click.secho("Warning: git not found, skipping repository setup.",
-                    fg="yellow", err=True)
-        return
-
-    for args in (("init", "--quiet"),
-                 ("add", "-A"),
-                 ("commit", "--quiet", "-m", f"Create {project_name}")):
-        result = _git(*args, cwd=dest_dir)
-        if result.returncode != 0:
-            click.secho(f"Warning: 'git {' '.join(args)}' failed: "
-                        f"{(result.stderr or result.stdout).strip()}",
-                        fg="yellow", err=True)
-            return
-
 
 # ── Commands ─────────────────────────────────────────────────────────────────
 @click.group()
