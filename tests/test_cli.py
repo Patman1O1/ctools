@@ -11,6 +11,7 @@ import pytest
 # Local Imports
 from ctools import cli as cli_module
 from ctools.cli import cli
+from ctools.utils import git
 from conftest import files_in
 
 
@@ -165,7 +166,7 @@ def test_failed_git_step_only_warns(runner, tmp_path, monkeypatch):
     def failing_git(*args, cwd):
         return subprocess.CompletedProcess(["git", *args], 1, "", "boom")
     monkeypatch.setattr(cli_module.shutil, "which", lambda _: "/usr/bin/git")
-    monkeypatch.setattr(cli_module, "_git", failing_git)
+    monkeypatch.setattr(git, "_git", failing_git)
     out = tmp_path / "x"
     result = create(runner, "x", "-l", "C", "-t", "static", "-a", "A",
                     "-o", str(out))
