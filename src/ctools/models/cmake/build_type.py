@@ -2,21 +2,35 @@
 # Builtin Imports
 from enum import Enum
 
+
 # ── `BuildType` Definiton ────────────────────────────────────────────────────
 class BuildType(Enum):
     # ── Constants ────────────────────────────────────────────────────────────
-    RELEASE = 0
-    DEBUG = 1
-    REL_WITH_DEB_INFO = 2
-    MIN_SIZE_REL = 3
+    RELEASE = "Release"
+    DEBUG = "Debug"
+    REL_WITH_DEB_INFO = "RelWithDebInfo"
+    MIN_SIZE_REL = "MinSizeRel"
 
-    # ── Special Methods ──────────────────────────────────────────────────────
-    def __str__(self) -> str:
-        if self.value == 0:
-            return "Release"
-        elif self.value == 1:
-            return "Debug"
-        elif self.value == 2:
-            return "RelWithDebInfo"
-        else:
-            return "MinSizeRel"
+    # ── Dunder Methods ───────────────────────────────────────────────────────
+    def __str__(self) -> str: return self.value
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, BuildType) and self.value == other.value
+
+    # ── Static Methods ───────────────────────────────────────────────────────
+    @staticmethod
+    def from_str(value: str) -> BuildType | None:
+        if value == BuildType.RELEASE.value:
+            return BuildType.RELEASE
+
+        if value == BuildType.DEBUG:
+            return BuildType.DEBUG
+        
+        if value == BuildType.REL_WITH_DEB_INFO:
+            return BuildType.REL_WITH_DEB_INFO
+
+        if value == BuildType.MIN_SIZE_REL:
+            return BuildType.MIN_SIZE_REL
+
+        return None
+
