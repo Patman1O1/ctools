@@ -23,13 +23,13 @@ class BuildType(Enum):
         if value == BuildType.RELEASE.value:
             return BuildType.RELEASE
 
-        if value == BuildType.DEBUG:
+        if value == BuildType.DEBUG.value:
             return BuildType.DEBUG
         
-        if value == BuildType.REL_WITH_DEB_INFO:
+        if value == BuildType.REL_WITH_DEB_INFO.value:
             return BuildType.REL_WITH_DEB_INFO
 
-        if value == BuildType.MIN_SIZE_REL:
+        if value == BuildType.MIN_SIZE_REL.value:
             return BuildType.MIN_SIZE_REL
 
         return None
