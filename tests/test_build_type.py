@@ -3,6 +3,7 @@
 from typing import Final
 
 # Pip Imports
+from ctools.models.cmake.build_error import BuildError
 import pytest
 
 # Local Imports
@@ -36,3 +37,20 @@ def test_build_type_dunder_methods_eq_false_cases() -> None:
         for j in range(i + 1, len(BUILD_TYPES)):
             assert BUILD_TYPES[i] != BUILD_TYPES[j]
 
+def test_build_type_static_methods_from_str_valid_strings() -> None:
+    assert BuildType.from_str("Release") == BuildType.RELEASE
+    assert BuildType.from_str("Debug") == BuildType.DEBUG
+    assert BuildType.from_str("RelWithDebInfo") == BuildType.REL_WITH_DEB_INFO
+    assert BuildType.from_str("MinSizeRel") == BuildType.MIN_SIZE_REL
+
+def test_build_type_static_methods_from_str_invalid_strings() -> None:
+    assert BuildType.from_str("release") == None
+    assert BuildType.from_str("debug") == None
+    assert BuildType.from_str("rel_with_deb_info") == None
+    assert BuildType.from_str("min_size_rel") == None
+    assert BuildType.from_str("none") == None
+    assert BuildType.from_str("None") == None
+    assert BuildType.from_str("") == None
+    assert BuildType.from_str("123") == None
+    assert BuildType.from_str("abc") == None
+    assert BuildType.from_str("ABC") == None
