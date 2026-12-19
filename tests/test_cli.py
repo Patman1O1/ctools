@@ -1,5 +1,6 @@
 # ── Imports ──────────────────────────────────────────────────────────────────
 # Builtin Imports
+from importlib.metadata import version
 from pathlib import Path
 import shutil
 import subprocess
@@ -47,7 +48,7 @@ def test_help_lists_create(runner):
 def test_version(runner):
     result = runner.invoke(cli, ["--version"])
     assert result.exit_code == 0
-    assert "0.2.0" in result.output
+    assert version("ctools") in result.output
 
 
 # ── create ───────────────────────────────────────────────────────────────────
