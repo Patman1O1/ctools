@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 
+# Pip Imports
+import click
 
 # ── Constants ────────────────────────────────────────────────────────────────
 # Build types in the order they are tried when none is given.
@@ -211,3 +213,79 @@ def ctest_configuration(build_dir: Path,
     if not types:
         return None
     return build_type or types.split(";")[0]
+
+def load_build(project_dir: Path,
+               build_type: str | None) -> tuple[Path, list[Target]]:
+    """Finds a project's build directory and its executable targets."""
+    try:
+        build_dir: Path = find_build_dir(project_dir.resolve(), build_type)
+        return build_dir, load_targets(build_dir, build_type)
+    except BuildError as e:
+        raise click.ClickException(str(e)) from e
+
+
+def pick_targets(targets: list[Target], name: str | None,
+                 kind: str) -> list[Target]:
+    """
+    The targets called 'name', or all of 'targets' when no name is given.
+    'kind' names the targets in error messages.
+    """
+    if not targets:
+        raise click.ClickException(f"The build has no {kind} targets.")
+    if name is None:
+        return targets
+    chosen = [t for t in targets if t.name == name]
+    if not chosen:
+        names = ", ".join(t.name for t in targets)
+        raise click.ClickException(f"No {kind} target named '{name}'. "
+                                   f"Choose from: {names}")
+    return chosen
+
+
+def check_built(target: Target) -> None:
+    if not target.is_built:
+        raise click.ClickException(f"'{target.name}' has not been built "
+                                   f"('{target.path}' is missing). "
+                                   "Run 'conan build .' first.")
+
+
+def split_target(target: str | None,
+                 args: tuple[str, ...]) -> tuple[str | None, tuple[str, ...]]:
+    """
+    Treats a TARGET that looks like an option as the first of ARGS, so that
+    'ctools test --gtest_filter=X' runs every test with that filter, and drops
+    a '--' that separates TARGET from ARGS.
+    """
+    if target is not None and target.startswith("-"):
+        return None, (target, *args)
+    # Drop the '--' in 'ctools run app -- --flag'; Click keeps it after TARGET.
+    if args[:1] == ("--",):
+        args = args[1:]
+    return target, args
+
+
+def list_targets(targets: list[Target]) -> None:
+    for target in targets:
+        click.echo(f"{target.name}\t{target.path}")
+
+
+def build_options(command=None, *, with_list: bool = True):
+    """
+    Options shared by the commands that use a project's build. Use as
+    @build_options, or @build_options(with_list=False) to leave out --list.
+    """
+    if command is None:
+        return lambda c: build_options(c, with_list=with_list)
+    command = click.option(
+        "-b", "--build-type", default=None,
+        help="Build type to use, such as Release or Debug. Defaults to the "
+             "most recently configured one.")(command)
+    command = click.option(
+        "-p", "--project-dir", default=Path("."), show_default=True,
+        type=click.Path(file_okay=False, exists=True, path_type=Path),
+        help="The project's root directory.")(command)
+    if with_list:
+        command = click.option(
+            "--list", "list_only", is_flag=True,
+            help="List the targets instead of running them.")(command)
+    return command
