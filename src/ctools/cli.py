@@ -1,8 +1,8 @@
 
 # ── Imports ──────────────────────────────────────────────────────────────────
 # Builtin Imports
-from pathlib import Path
 import getpass
+from pathlib import Path
 import shutil
 import subprocess
 
@@ -63,7 +63,7 @@ def cli() -> None:
 @click.option("-n", "--namespace", default="",
               help="Namespace applied to CMake targets and the directory all "
                    "header files are under. Defaults to the project name.")
-@click.option("-v", "--version", "version", default="0.2.0",
+@click.option("-v", "--version", "version", default="0.1.0",
               show_default=True, help="Initial project version.")
 @click.option("-d", "--description", default="",
               help="Short project description, written to README.md.")
