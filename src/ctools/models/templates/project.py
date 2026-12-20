@@ -13,62 +13,28 @@ from jinja2 import Environment, FileSystemLoader
 from ctools.utils.format import to_pascal_case, to_screaming_case, to_snake_case
 from ctools.models.language import Language
 
-
-# ── Constants ────────────────────────────────────────────────────────────────
-TEMPLATES_DIR: Final[Path] = Path(__file__).resolve().parents[1] / "templates"
-COMMON_DIR: Final[Path] = TEMPLATES_DIR / "common"
-
-PROJECT_TYPES: Final[tuple[str, ...]] = (
-    "Executable",
-    "Static Library",
-    "Shared Library",
-    "Interface Library",
-)
-
-# Template paths (top-level directories, or full paths relative to the
-# templates directory) that a project type does not use.
-SKIPPED_DIRS: Final[dict[str, set[str]]] = {
-    "Executable": {
-        "include",
-        "test_package",
-        "conan-center/recipes/{{ project.name }}/all/test_package/CMakeLists.txt.j2",
-        "conan-center/recipes/{{ project.name }}/all/test_package/test_package{{ language.src_ext }}.j2",
-    },
-    "Interface Library": {"src"},
-}
-
-
 # ── `Project` Definition ─────────────────────────────────────────────────────
 class Project(ABC):
     # ── Fields ───────────────────────────────────────────────────────────────
     _name: str
-    language: Language
-    type: str
+    _namespace: str
     author: str
-    namespace: str
-    version: str
     description: str
+    language: Language
+    version: str
 
     # ── Dunder Methods ───────────────────────────────────────────────────────
     def __init__(self,
                  name: str,
                  language: Language,
-                 type: str,
                  author: str,
                  namespace: str = "",
                  version: str = "0.1.0",
                  description: str = "") -> None:  # raises ValueError
-        if type not in PROJECT_TYPES:
-            raise ValueError(f"Unknown project type {type!r}")
-
-        self.name = to_snake_case(name)
-        if not self.name:
-            raise ValueError(f"Invalid project name {name!r}")
-
+        self.name = name
         self.language = language
-        self.type = type
         self.author = author
-        self.namespace = to_snake_case(namespace) if namespace else self.name
+        self.namespace = namespace
         self.version = version
         self.description = description
 
@@ -95,13 +61,29 @@ class Project(ABC):
     def name(self) -> str: return self._name
 
     @property
+    def namespace(self) -> str: return self._namespace
+
+    @property
     def package_name(self) -> str: return to_pascal_case(self._name)
+
+    @property
+    @abstractmethod
+    def type(self) -> str: pass
 
     # ── Setters ──────────────────────────────────────────────────────────────
     @name.setter
-    def name(self, value: str) -> None: self._name = to_snake_case(value)
+    def name(self, name: str) -> None:
+        if name == "":
+          raise ValueError("\"name\" cannot be empty")
+        self._name = to_snake_case(name)
+
+    @namespace.setter
+    def namespace(self, namespace: str) -> None:
+        if namespace != "":
+            self._namespace = to_snake_case(namespace)
+        else:
+            self._namespace = self.name
 
     # ── Methods ──────────────────────────────────────────────────────────────
     @abstractmethod
-    def render(self) -> None:
-        raise NotImplementedError("Cannot call an abstract method")
+    def render(self) -> None: pass
