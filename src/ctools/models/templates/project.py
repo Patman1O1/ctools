@@ -85,5 +85,23 @@ class Project(ABC):
             self._namespace = self.name
 
     # ── Methods ──────────────────────────────────────────────────────────────
+    def render_path(self, path: Path) -> Path:
+        context: dict[str, object] = {
+            "project": self,
+            "language": self.language
+        }
+
+        # Interpolate {{ }} in every path segment
+        parts: list[str] = [
+            self.environment.from_string(part).render(**context)
+            for part in path.parts
+        ]
+        return Path(*parts)
+
+    def copy_files(self, dst: Path) -> None:
+        common: Path = self.root/"common"
+        for path in common.iterdir():
+            shutil.copyfile(path, dst)
+
     @abstractmethod
-    def render(self) -> None: pass
+    def render_files(self) -> None: pass
